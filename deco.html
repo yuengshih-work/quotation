@@ -375,6 +375,7 @@
   </div>
   <button class="btn" id="discBtn" onclick="toggleDisc()">量大優惠欄</button>
   <button class="btn" onclick="resetForm()">清除重填</button>
+  <button class="btn" onclick="makeContract()">生成合約</button>
   <button class="btn primary" onclick="window.print()">列印 / 另存 PDF</button>
 </div>
 
@@ -1322,6 +1323,47 @@
   }
 
   /* ---------- 雲端儲存 / 開啟 / 複製 ---------- */
+  /* ---- 一鍵生成合約：把報價內容交給 contract.html ---- */
+  function _ntxt(id){const e=document.getElementById(id);return e?(parseFloat(String(e.textContent).replace(/[^0-9.\-]/g,''))||0):0;}
+  function _itemRows(sel){
+    return [...document.querySelectorAll(sel)].map(tr=>{
+      const qty=num(tr.querySelector('.qty')),base=num(tr.querySelector('.price'));
+      const th=num(tr.querySelector('.qty-th')),sale=num(tr.querySelector('.price-sale'));
+      const eff=(th>0&&sale>0&&qty>=th)?sale:base;
+      return {name:tr.querySelector('.item-name').value,qty:tr.querySelector('.qty').value,unit:tr.querySelector('.unit').value,price:eff,sub:qty*eff};
+    }).filter(i=>(i.name||'').trim()||i.sub);
+  }
+  function _openContract(seed){
+    try{localStorage.setItem('pian_contract_seed',JSON.stringify(seed));}catch(e){return toast('無法暫存報價資料（瀏覽器空間不足）',false);}
+    const w=window.open('contract.html?q='+encodeURIComponent(seed.qNo),'_blank');
+    if(!w)location.href='contract.html?q='+encodeURIComponent(seed.qNo);
+  }
+  function makeContract(){
+    const qNo=(document.getElementById('qNo').value||'').trim();
+    if(!qNo)return toast('請先填寫報價單編號',false);
+    recalc();
+    const st=collectState();
+    const items=[];
+    document.querySelectorAll('#groups .grp').forEach(g=>{
+      const list=_rowsOf(g);
+      if(!list.length)return;
+      items.push({group:g.querySelector('.grp-name').value||'工程項目'});items.push(...list);
+    });
+    const disc=num(document.getElementById('discount'));
+    const plan={key:'A',name:'裝潢工程',desc:'',work:_ntxt('cWork'),addon:0,discount:disc,tax:_ntxt('cTax'),grand:_ntxt('cGrand'),items};
+    const pays=(st.pays||[]).filter(p=>(p.stage||'').trim()||+p.pct).map(p=>({stage:p.stage,pct:parseFloat(p.pct)||0}));
+    const days=((st.meta.cDays||'').match(/\d+/)||[''])[0];
+    _openContract({src:'deco',qNo,at:Date.now(),meta:st.meta,projName:'裝潢工程',days,
+      plans:[plan],fixedPlan:'A',taxOn:st.taxOn,addons:[],pays});
+  }
+  function _rowsOf(g){
+    return [...g.querySelectorAll('tbody tr')].map(tr=>{
+      const qty=num(tr.querySelector('.qty')),base=num(tr.querySelector('.price'));
+      const th=num(tr.querySelector('.qty-th')),sale=num(tr.querySelector('.price-sale'));
+      const eff=(th>0&&sale>0&&qty>=th)?sale:base;
+      return {name:tr.querySelector('.item-name').value,qty:tr.querySelector('.qty').value,unit:tr.querySelector('.unit').value,price:eff,sub:qty*eff};
+    }).filter(i=>(i.name||'').trim()||i.sub);
+  }
   /* ---- 防止覆蓋已簽署單：存檔前先查雲端狀態 ---- */
   let REMOTE_SIGNED_ID='';
   async function remoteSignedConflict(id){

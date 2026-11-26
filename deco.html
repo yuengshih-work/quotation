@@ -1350,7 +1350,7 @@
       items.push({group:g.querySelector('.grp-name').value||'工程項目'});items.push(...list);
     });
     const disc=num(document.getElementById('discount'));
-    const plan={key:'A',name:'裝潢工程',desc:'',work:_ntxt('cWork'),addon:0,discount:disc,tax:_ntxt('cTax'),grand:_ntxt('cGrand'),items};
+    const plan={key:'A',name:'裝潢工程',desc:'',work:_ntxt('cWork'),discount:disc,warranty:'1',items};
     const pays=(st.pays||[]).filter(p=>(p.stage||'').trim()||+p.pct).map(p=>({stage:p.stage,pct:parseFloat(p.pct)||0}));
     const days=((st.meta.cDays||'').match(/\d+/)||[''])[0];
     _openContract({src:'deco',qNo,at:Date.now(),meta:st.meta,projName:'裝潢工程',days,

@@ -1225,13 +1225,15 @@
     const st=collectState();
     const plan=w=>({key:w,name:document.getElementById('name'+w).value||('方案 '+w),
       desc:(document.querySelector('.plan.'+w.toLowerCase()+' .plan-desc')||{}).value||'',
-      work:_ntxt('cw'+w),addon:_ntxt('cad'+w),tax:_ntxt('ct'+w),grand:_ntxt('cg'+w),items:_itemRows('#items'+w+' tr')});
+      area:(document.getElementById('area'+w)||{}).value||'',work:_ntxt('cw'+w),items:_itemRows('#items'+w+' tr')});
     let plans=document.body.classList.contains('modeB')?[plan(st.bPlan||'A')]:[plan('A'),plan('B')];
     if(plans.length>1){const f=plans.filter(p=>p.work>0||p.items.length);if(f.length)plans=f;}
     const addons=[];
-    document.querySelectorAll('#cats .opt').forEach(o=>{if(!o.querySelector('.opt-chk').checked)return;
-      const q=num(o.querySelector('.opt-qty')),p=num(o.querySelector('.opt-sale'));
-      addons.push({name:o.querySelector('.opt-name').value,qty:o.querySelector('.opt-qty').value,price:p,sub:p*q});});
+    document.querySelectorAll('#cats .opt').forEach(o=>{
+      const chk=o.querySelector('.opt-chk').checked,q=num(o.querySelector('.opt-qty')),p=num(o.querySelector('.opt-sale'));
+      const name=(o.querySelector('.opt-name').value||'').trim();
+      if(!name||!(p*q>0))return;                       // 沒有價格的選項不放進合約
+      addons.push({name,qty:o.querySelector('.opt-qty').value,price:p,sub:p*q,chk});});
     const chosen=(STATE_CLIENT&&STATE_CLIENT.selectedPlan)||'';
     _openContract({src:'index',qNo,at:Date.now(),meta:st.meta,projName:'防水工程',
       plans,fixedPlan:plans.some(p=>p.key===chosen)?chosen:'',taxOn:st.taxOn,addons,pays:[]});

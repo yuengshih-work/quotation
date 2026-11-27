@@ -156,6 +156,12 @@
   .esc-fee{border:none;border-bottom:1px solid var(--ink);background:transparent;width:120px;text-align:center;outline:none;font-size:13px;padding:1px 3px;}
   .esc-fee:focus{background:var(--field);}
   .wy-row{gap:6px 18px;}
+  .pm-row{flex-direction:column;align-items:flex-start;gap:6px;}
+  .cl-extra label.pm-opt{display:block;line-height:1.9;padding-left:24px;text-indent:-24px;}
+  .pm-opt .cl-keep{vertical-align:-3px;margin:0 6px 0 0;}
+  .pm-d{border:none;border-bottom:1px solid var(--ink);background:transparent;width:38px;text-align:center;outline:none;font-size:13px;padding:0 2px;font-family:inherit;}
+  .pm-d:focus{background:var(--field);}
+  body.signing .pm-d{background:var(--field);}
   .wy-it{white-space:nowrap;display:inline-flex;align-items:center;gap:3px;}
   .wy-n{border:none;background:transparent;font-size:13px;font-family:inherit;outline:none;padding:1px 0;}
   .wy-y{border:none;border-bottom:1px solid var(--ink);background:transparent;width:30px;text-align:center;outline:none;font-size:13px;padding:1px 2px;font-family:inherit;}
@@ -972,6 +978,11 @@
         <label><input type="checkbox" class="esc-need" onclick="oneEsc(this)"> 不需要</label>
         <span class="sig-line">履保費用：<input class="esc-fee" placeholder="　　　　"> 元</span>
         <span class="sig-line">簽章：<span class="sig-blank sig-slot" data-sign="escrow"></span></span>
+      </div>`:c.type==='permit'?`
+      <div class="cl-extra pm-row">
+        <label class="pm-opt"><input type="checkbox" class="cl-keep" data-v="自行申請" onclick="oneKeep(this)"> 本人將自行申請室內裝修許可，取得許可後通知平安住開工。</label>
+        <label class="pm-opt"><input type="checkbox" class="cl-keep" data-v="不辦理" onclick="oneKeep(this)"> 本人確定不辦理室內裝修許可，同意於 <input class="pm-d pm-y" inputmode="numeric" placeholder="　"> 年 <input class="pm-d pm-m" inputmode="numeric" placeholder="　"> 月 <input class="pm-d pm-dd" inputmode="numeric" placeholder="　"> 日開工；如遇主管機關稽查、大樓管理單位制止而停工或裁罰，依前述及下條約定辦理，相關罰鍰、停工損失及費用由本人自行負擔。</label>
+        <span class="sig-line">業主簽名：<span class="sig-blank sig-slot" data-sign="permit"></span></span>
       </div>`:c.type==='wy'?`
       <div class="cl-extra wy-row">${(c.wy&&c.wy.length?c.wy:WY_DEFAULT).map(wyItemHTML).join('')}<button class="mini no-print" onclick="addWy(this)">＋ 工程</button></div>`:'';
     return `<div class="clause ${c.chk?'':'off'}">
@@ -1271,12 +1282,14 @@
         const keeps=cl.querySelectorAll('.cl-keep'),ef=cl.querySelector('.esc-fee');
         const needs=cl.querySelectorAll('.esc-need');
         let type='',keep='',escNeed='';
-        if(keeps.length===2){type='keep';if(keeps[0].checked)keep='同意';else if(keeps[1].checked)keep='不同意';}
+        if(cl.querySelector('.pm-row')){type='permit';const k=[...keeps].find(x=>x.checked);keep=k?k.dataset.v:'';}
+        else if(keeps.length===2){type='keep';if(keeps[0].checked)keep='同意';else if(keeps[1].checked)keep='不同意';}
         else if(ef)type='escrow';
         else if(cl.querySelector('.wy-row'))type='wy';
         if(needs.length===2){if(needs[0].checked)escNeed='需要';else if(needs[1].checked)escNeed='不需要';}
         const o={chk:cl.querySelector('.cl-chk').checked,text:cl.querySelector('.cl-text').value,type,keep,escFee:ef?ef.value:'',escNeed};
         if(type==='wy')o.wy=wyRead(cl);
+        if(type==='permit'){const g=q=>{const e=cl.querySelector(q);return e?e.value.trim():'';};o.pmDate={y:g('.pm-y'),m:g('.pm-m'),d:g('.pm-dd')};}
         return o;
       })
     }));
@@ -1300,7 +1313,8 @@
     groups.forEach(g=>(g.clauses||[]).forEach(c=>{
       const el=els[i++];if(!el)return;
       const keeps=el.querySelectorAll('.cl-keep');
-      if(keeps.length===2){keeps[0].checked=(c.keep==='同意');keeps[1].checked=(c.keep==='不同意');}
+      if(el.querySelector('.pm-row')){keeps.forEach(k=>k.checked=(k.dataset.v===c.keep));const pd=c.pmDate||{};[['.pm-y','y'],['.pm-m','m'],['.pm-dd','d']].forEach(([q,k])=>{const e=el.querySelector(q);if(e)e.value=pd[k]||'';});}
+      else if(keeps.length===2){keeps[0].checked=(c.keep==='同意');keeps[1].checked=(c.keep==='不同意');}
       const ef=el.querySelector('.esc-fee');if(ef&&c.escFee!=null)ef.value=c.escFee;
       const needs=el.querySelectorAll('.esc-need');
       if(needs.length===2){needs[0].checked=(c.escNeed==='需要');needs[1].checked=(c.escNeed==='不需要');}
@@ -1365,13 +1379,14 @@
       items.push({group:g.querySelector('.grp-name').value||'工程項目'});items.push(...list);
     });
     const disc=num(document.getElementById('discount'));
-    let wyTxt='';
+    let wyTxt='',permit=null;
+    (st.noteGroups||[]).forEach(g=>(g.clauses||[]).forEach(c=>{if(c.type==='permit'&&c.chk&&!permit)permit={v:c.keep||'',date:c.pmDate||{}};}));
     (st.noteGroups||[]).forEach(g=>(g.clauses||[]).forEach(c=>{if(c.type==='wy'&&c.chk&&!wyTxt)wyTxt=(c.wy||[]).filter(w=>w.n).map(w=>w.n+' '+(w.y||'＿')+' 年').join('、');}));
     const plan={key:'A',name:'裝潢工程',desc:'',work:_ntxt('cWork'),discount:disc,warranty:wyTxt?'':'1',items};
     const pays=(st.pays||[]).filter(p=>(p.stage||'').trim()||+p.pct).map(p=>({stage:p.stage,pct:parseFloat(p.pct)||0}));
     const days=((st.meta.cDays||'').match(/\d+/)||[''])[0];
     _openContract({src:'deco',qNo,at:Date.now(),meta:st.meta,projName:'裝潢工程',days,
-      plans:[plan],fixedPlan:'A',taxOn:st.taxOn,addons:[],pays,warrantyText:wyTxt});
+      plans:[plan],fixedPlan:'A',taxOn:st.taxOn,addons:[],pays,warrantyText:wyTxt,permit});
   }
   function _rowsOf(g){
     return [...g.querySelectorAll('tbody tr')].map(tr=>{
@@ -1525,7 +1540,7 @@
     document.body.classList.add('clientmode');
     document.body.classList.remove('editing');
     document.querySelectorAll('.sheet input,.sheet textarea,.sheet select').forEach(el=>{
-      const live=!fullLock&&(el.classList.contains('cl-keep')||el.classList.contains('esc-need'));
+      const live=!fullLock&&(el.classList.contains('cl-keep')||el.classList.contains('esc-need')||el.classList.contains('pm-d'));
       if(live)return;
       if(el.type==='checkbox'||el.type==='radio')el.disabled=true;else el.readOnly=true;
     });
@@ -1583,6 +1598,11 @@
   async function submitClientSign(){
     if(!SIG_PADS.length)return toast('找不到簽名欄位',false);
     if(SIG_PADS.some(r=>!r.drawn))return toast('請於所有簽名欄位完成簽名後再送出',false);
+    for(const row of document.querySelectorAll('.clause:not(.off) .pm-row')){
+      const k=[...row.querySelectorAll('.cl-keep')].find(x=>x.checked);
+      if(!k)return toast('請勾選是否辦理室內裝修許可',false);
+      if(k.dataset.v==='不辦理'&&[...row.querySelectorAll('.pm-d')].some(e=>!e.value.trim()))return toast('請填寫同意開工的年、月、日',false);
+    }
     if(!confirm('確認送出簽署？送出後將無法修改。'))return;
     const signs={};SIG_PADS.forEach(r=>{signs[r.key]=r.canvas.toDataURL('image/png');});
     const state=collectState();
@@ -1594,6 +1614,7 @@
       placeSignatures(signs,STATE_CLIENT.signedAt);
       document.body.classList.remove('signing');document.body.classList.add('signed');
       document.querySelectorAll('.cl-keep,.esc-need').forEach(e=>e.disabled=true);
+      document.querySelectorAll('.pm-d').forEach(e=>e.readOnly=true);
       const hint=document.getElementById('signHint');if(hint)hint.textContent='已完成簽署，感謝您！';
       document.querySelectorAll('.client-submit').forEach(b=>{b.style.display='none';});
       toast('已完成簽署，感謝您！');
@@ -1716,7 +1737,7 @@
       ]},
       {name:'施工說明',clauses:[
         {chk:true,text:'施工時間依社區大樓管委會規定辦理，如遇假日或夜間禁止施工，工期順延。'},
-        {chk:true,text:'室內裝修許可、消防審查等相關申請，應由業主於開工前確認是否須辦理並自行申請，平安住不提供代辦服務。因未申請、申請未核准或社區管理規約限制，致遭主管機關或大樓管理單位裁罰、勒令停工或要求恢復原狀者，其罰鍰、補件及恢復原狀等費用由業主自行負擔。'},
+        {chk:true,type:'permit',text:'室內裝修許可、消防審查等相關申請，應由業主於開工前確認是否須辦理並自行申請，平安住不提供代辦服務。因未申請、申請未核准或社區管理規約限制，致遭主管機關或大樓管理單位裁罰、勒令停工或要求恢復原狀者，其罰鍰、補件及恢復原狀等費用由業主自行負擔。'},
         {chk:true,text:'因前項或其他非可歸責於平安住之事由停工者，工期依實際停工天數順延，平安住不負遲延責任；已完成之工程及已進場或已訂製之材料，業主仍應依實際進度給付款項，復工時之重新進場、搬運及保護費用另計。停工逾 30 日者，平安住得終止合約，並向業主請求已完成工程款、材料費及其他實際損失。'},
         {chk:true,text:'施工期間之水電由業主提供；如需另接臨時水電，費用另計。'},
         {chk:true,type:'keep',text:'施工過程中如需局部敲除既有結構、變更管線位置（在不影響主結構安全之前提下），將先行拍照告知業主，經確認後施作。'},

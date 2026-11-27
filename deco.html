@@ -155,6 +155,12 @@
   .sig-blank{display:inline-block;border-bottom:1px solid var(--ink);width:150px;}
   .esc-fee{border:none;border-bottom:1px solid var(--ink);background:transparent;width:120px;text-align:center;outline:none;font-size:13px;padding:1px 3px;}
   .esc-fee:focus{background:var(--field);}
+  .wy-row{gap:6px 18px;}
+  .wy-it{white-space:nowrap;display:inline-flex;align-items:center;gap:3px;}
+  .wy-n{border:none;background:transparent;font-size:13px;font-family:inherit;outline:none;padding:1px 0;}
+  .wy-y{border:none;border-bottom:1px solid var(--ink);background:transparent;width:30px;text-align:center;outline:none;font-size:13px;padding:1px 2px;font-family:inherit;}
+  .wy-n:focus,.wy-y:focus{background:var(--field);}
+  .wy-del{border:none;background:none;color:#b55;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;}
   .ncat{margin-bottom:16px;}
   .ncat.off{opacity:.42;}
   .ncat-h{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--ink);padding-bottom:5px;margin-bottom:4px;}
@@ -969,7 +975,8 @@
         <label><input type="checkbox" class="esc-need" onclick="oneEsc(this)"> 不需要</label>
         <span class="sig-line">履保費用：<input class="esc-fee" placeholder="　　　　"> 元</span>
         <span class="sig-line">簽章：<span class="sig-blank sig-slot" data-sign="escrow"></span></span>
-      </div>`:'';
+      </div>`:c.type==='wy'?`
+      <div class="cl-extra wy-row">${(c.wy&&c.wy.length?c.wy:WY_DEFAULT).map(wyItemHTML).join('')}<button class="mini no-print" onclick="addWy(this)">＋ 工程</button></div>`:'';
     return `<div class="clause ${c.chk?'':'off'}">
       <div class="cl-row">
         <label class="cl-main">
@@ -981,6 +988,14 @@
       </div>${extra}
     </div>`;
   }
+  /* 保固年限（各工程可自行填寫年數） */
+  const WY_DEFAULT=[{n:'防水工程',y:'5'},{n:'水電工程',y:'1'},{n:'木作工程',y:'1'},{n:'泥作工程',y:'1'},{n:'油漆工程',y:'1'}];
+  function wyItemHTML(w){
+    return `<span class="wy-it"><input class="wy-n" value="${esc(w.n||'')}" placeholder="工程名稱" oninput="wyFit(this)" style="width:${Math.max(4,(w.n||'').length)+.4}em">保固 <input class="wy-y" value="${esc(w.y||'')}" placeholder="　" inputmode="numeric"> 年<button class="wy-del no-print" onclick="this.closest('.wy-it').remove()" title="移除">×</button></span>`;
+  }
+  function wyFit(i){i.style.width=(Math.max(4,(i.value||'').length)+.4)+'em';}
+  function addWy(btn){btn.insertAdjacentHTML('beforebegin',wyItemHTML({n:'',y:''}));const ins=btn.previousElementSibling.querySelector('.wy-n');if(ins)ins.focus();}
+  function wyRead(cl){return [...cl.querySelectorAll('.wy-it')].map(it=>({n:it.querySelector('.wy-n').value.trim(),y:it.querySelector('.wy-y').value.trim()})).filter(w=>w.n||w.y);}
   function toggleClause(cb){cb.closest('.clause').classList.toggle('off',!cb.checked);syncNoteGroups();}
   function oneKeep(cb){if(cb.checked)cb.closest('.cl-extra').querySelectorAll('.cl-keep').forEach(o=>{if(o!==cb)o.checked=false;});}
   function oneEsc(cb){if(cb.checked)cb.closest('.cl-extra').querySelectorAll('.esc-need').forEach(o=>{if(o!==cb)o.checked=false;});}
@@ -1261,8 +1276,11 @@
         let type='',keep='',escNeed='';
         if(keeps.length===2){type='keep';if(keeps[0].checked)keep='同意';else if(keeps[1].checked)keep='不同意';}
         else if(ef)type='escrow';
+        else if(cl.querySelector('.wy-row'))type='wy';
         if(needs.length===2){if(needs[0].checked)escNeed='需要';else if(needs[1].checked)escNeed='不需要';}
-        return {chk:cl.querySelector('.cl-chk').checked,text:cl.querySelector('.cl-text').value,type,keep,escFee:ef?ef.value:'',escNeed};
+        const o={chk:cl.querySelector('.cl-chk').checked,text:cl.querySelector('.cl-text').value,type,keep,escFee:ef?ef.value:'',escNeed};
+        if(type==='wy')o.wy=wyRead(cl);
+        return o;
       })
     }));
     const photos=[...document.querySelectorAll('#photoRows .photo-row')].map(row=>
@@ -1350,11 +1368,13 @@
       items.push({group:g.querySelector('.grp-name').value||'工程項目'});items.push(...list);
     });
     const disc=num(document.getElementById('discount'));
-    const plan={key:'A',name:'裝潢工程',desc:'',work:_ntxt('cWork'),discount:disc,warranty:'1',items};
+    let wyTxt='';
+    (st.noteGroups||[]).forEach(g=>(g.clauses||[]).forEach(c=>{if(c.type==='wy'&&c.chk&&!wyTxt)wyTxt=(c.wy||[]).filter(w=>w.n).map(w=>w.n+' '+(w.y||'＿')+' 年').join('、');}));
+    const plan={key:'A',name:'裝潢工程',desc:'',work:_ntxt('cWork'),discount:disc,warranty:wyTxt?'':'1',items};
     const pays=(st.pays||[]).filter(p=>(p.stage||'').trim()||+p.pct).map(p=>({stage:p.stage,pct:parseFloat(p.pct)||0}));
     const days=((st.meta.cDays||'').match(/\d+/)||[''])[0];
     _openContract({src:'deco',qNo,at:Date.now(),meta:st.meta,projName:'裝潢工程',days,
-      plans:[plan],fixedPlan:'A',taxOn:st.taxOn,addons:[],pays});
+      plans:[plan],fixedPlan:'A',taxOn:st.taxOn,addons:[],pays,warrantyText:wyTxt});
   }
   function _rowsOf(g){
     return [...g.querySelectorAll('tbody tr')].map(tr=>{
@@ -1689,9 +1709,13 @@
     const noteGroups=[
       {name:'工程範圍與保固',clauses:[
         {chk:true,text:'本報價單所列項目為施工範圍，未列項目如需施作，須另行報價並經雙方確認後始得追加。'},
-        {chk:true,text:'工程完工驗收後，防水工程保固五年，木作、泥作、油漆等裝修工程保固一年，設備類依原廠保固條款辦理。'},
+        {chk:true,type:'wy',text:'工程驗收完成後，各項工程保固年限如下；設備類依原廠保固條款辦理。'},
         {chk:true,text:'若因人為不當使用、破壞、擅自改造，或不可抗拒之天災所造成之損壞，不列入保固範圍內。'},
         {chk:true,text:'既有結構、管線之隱蔽性瑕疵（如舊有壁癌、管線鏽蝕），拆除後如發現須另行處理，將先行告知並確認後再行報價。'},
+      ]},
+      {name:'完工驗收',clauses:[
+        {chk:true,text:'完工後由平安住通知業主，業主應於完工後 3 個工作天內辦理驗收。業主逾期未驗收者，平安住將以錄影方式記錄完工現況，並將影片提供業主，即視為驗收完成，業主不得再以未驗收為由提出異議（保固權益不受影響）。'},
+        {chk:true,text:'完工驗收尾款請於驗收完成後 7 日內付清。'},
       ]},
       {name:'施工說明',clauses:[
         {chk:true,text:'施工時間依社區大樓管委會規定辦理，如遇假日或夜間禁止施工，工期順延。'},
@@ -1702,7 +1726,7 @@
       {name:'報價與付款條件',clauses:[
         {chk:true,text:'本報價單有效期限 14 天，逾期請重新報價。'},
         {chk:true,text:'報價總計已含 5% 營業稅，並依法開立統一發票。'},
-        {chk:true,text:'工程款依上列付款辦法分期支付，每期款項於該階段完成並經確認後三日內支付。'},
+        {chk:true,text:'工程款依上列付款辦法分期支付，除完工驗收尾款外，每期款項於該階段完成並經確認後三日內支付。'},
         {chk:true,text:'建材、設備如遇原廠停產或缺貨，將以同等級以上規格替代，並事先與業主確認。'},
         {chk:true,type:'escrow',text:'本工程可採用銀行履約保證方案，履約保證手續費為合約金額 2%，由買賣雙方各自負擔 1%。'},
       ]},

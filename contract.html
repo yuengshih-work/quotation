@@ -2631,11 +2631,11 @@ function defaultClauses(s){
   const list=[
     {t:'工程範圍'+(multi?'與方案選擇':''),parts:c1},
     {t:'合約總價',parts:[P('本工程合約總價依甲方於第一條勾選之組合，對應下表金額'+(s.taxOn?'（已含 5% 營業稅，乙方依法開立統一發票）':'（未含營業稅）')+'。除第{變更與追加}條變更追加外，總價不再調整。'),B('total')]},
-    {t:'付款方式',parts:[B('pay'),P('付款方式為現金或匯款，匯款手續費由甲方負擔。乙方收款帳戶：＿＿＿＿＿＿＿＿＿＿＿＿＿。\n乙方於每期收款後開立統一發票，抬頭依甲方指定。')]},
+    {t:'付款方式',parts:[B('pay'),P('末期尾款應於第{驗收}條驗收合格後 7 日內付清。付款方式為現金或匯款，匯款手續費由甲方負擔。乙方收款帳戶：＿＿＿＿＿＿＿＿＿＿＿＿＿。\n乙方於每期收款後開立統一發票，抬頭依甲方指定。')]},
     {t:'工期',parts:[P('1. 開工日：甲方付清第一期款項後，由雙方協議於＿＿＿年＿＿月＿＿日開工。\n2. 工期：自開工日起 '+(s.days||'＿＿＿')+' 個工作天內完工。\n'+rain)]},
     {t:'施工與安全',parts:[P(safety)]},
-    {t:'驗收',parts:[P('1. 乙方施作完畢後通知甲方，甲方應於施作完畢後 5 個工作天內會同乙方辦理驗收。\n2. 甲方無法到場時，乙方得以施工完成之照片及影片作為驗收依據。\n3. 甲方未於前項期限內驗收，也未以書面提出具體缺失者，視為驗收合格，並以施作完畢後第 5 個工作天為驗收合格日。\n4. 驗收發現缺失，乙方應於合理期間內修正後再行複驗。')]},
-    {t:'保固',parts:[P('1. 保固期間自驗收合格日起算；甲方未能於期限內驗收者，自施作完畢後第 5 個工作天起算。保固年限：'+planNameList(s)+(hasAdd?'；加做之項目，保固年限與所選方案相同':'')+'。\n'+warrantyItems)]},
+    {t:'驗收',parts:[P('1. 乙方施作完畢後通知甲方，甲方應於施作完畢後 3 個工作天內會同乙方辦理驗收。\n2. 甲方未於前項期限內辦理驗收者，乙方得以錄影方式記錄完工現況，並將影片提供甲方；自影片提供甲方之日起視為驗收合格，甲方不得再以未驗收為由提出異議或拒付尾款，但保固權益不受影響。\n3. 驗收發現缺失，乙方應於合理期間內修正後再行複驗。')]},
+    {t:'保固',parts:[P('1. 保固期間自驗收合格日（含依第{驗收}條視為驗收合格之日）起算。保固年限：'+(s.warrantyText||planNameList(s))+(hasAdd?'；加做之項目，保固年限與所選方案相同':'')+'。\n'+warrantyItems)]},
     {t:'變更與追加',parts:[P('甲方要求變更施工範圍、工法或追加項目時，應由雙方以書面確認金額及工期後始得施作，追加款項於尾款一併結算。')]},
     {t:'違約處理',parts:[P('1. 乙方無正當理由逾期完工，每逾一日以合約總價千分之一計算違約金，上限為合約總價 10%。\n2. 甲方未依第{付款方式}條付款，經催告後 7 日內仍未付清者，乙方得暫停施工，工期依此順延。\n3. 簽約後甲方單方解約者，乙方已完成之工作及已備料之材料費用得自已收款項中扣抵，餘額無息退還。')]},
     {t:'爭議處理',parts:[P('本合約如有未盡事宜，依民法及相關法令辦理。如有爭議，雙方應先協商；協商不成時，合意以臺灣高雄地方法院為第一審管轄法院。')]},
@@ -2679,6 +2679,7 @@ function contractFromSeed(seed,keep){
     projName:seed.projName||(seed.src==='deco'?'裝潢工程':'防水工程'),
     days:seed.days||'',
     pmUrl:seed.pmUrl||'',
+    warrantyText:seed.warrantyText||'',
     partyA:{name:meta.cName||'',contact:meta.cContact||'',idNo:'',phone:meta.cPhone||'',addr:meta.cAddr||'',rep:''},
     partyB:{name:'平安住股份有限公司',taxId:meta.coTax||'90052437',rep:'',addr:'高雄市苓雅區四維二路146號',phone:meta.coPhone||'07-962-3551 分機555'},
     plans,fixedPlan:seed.fixedPlan||'',taxOn:!!seed.taxOn,
@@ -2723,7 +2724,7 @@ function blockPlans(){
     const net=(+p.work||0)-(+p.discount||0),tax=Math.round(net*TAX());
     const pc=multi?(pick?`<td class="ctr"><input type="radio" name="ctPlan" class="plan-radio" value="${p.key}" ${k===p.key?'checked':''} onchange="onPick()"></td>`:`<td class="ctr"><span class="pick-box ${k===p.key?'on':''}"></span></td>`):'';
     const content=ed?`<input class="cell c-in" data-key="${p.key}" value="${esc(p.content)}">`:esc(p.content);
-    const war=ed?`<input class="cell w-in" data-key="${p.key}" value="${esc(p.warranty)}" style="width:36px;text-align:right" oninput="syncWarranty()"> 年`:esc(p.warranty||'＿')+' 年';
+    const war=ST.warrantyText?'依保固條款':ed?`<input class="cell w-in" data-key="${p.key}" value="${esc(p.warranty)}" style="width:36px;text-align:right" oninput="syncWarranty()"> 年`:esc(p.warranty||'＿')+' 年';
     h+=`<tr class="plan-row" data-key="${p.key}">${pc}<td><b>${multi?'PLAN '+p.key+'　':''}</b>${esc(p.name)}</td><td class="content">${content}</td><td class="ctr" style="white-space:nowrap">${war}</td><td class="num">${M(net)}</td>${ST.taxOn?`<td class="num">${M(tax)}</td><td class="num bold">${M(net+tax)}</td>`:''}</tr>`;
   });
   return h+'</tbody></table>';

@@ -319,7 +319,14 @@
   .op-list{max-height:46vh;overflow:auto;border:1px solid var(--hair);border-radius:3px;}
   .op-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;border-bottom:1px solid var(--hair);padding:9px 11px;cursor:pointer;font-family:inherit;font-size:12.5px;color:var(--ink);}
   .op-row:hover{background:var(--brass-soft);}
-  .op-row:last-child{border-bottom:none;}
+  .op-line{display:flex;align-items:center;border-bottom:1px solid var(--hair);}
+  .op-line:last-child{border-bottom:none;}
+  .op-line .op-row{flex:1;min-width:0;border-bottom:none;}
+  .op-del{flex:0 0 auto;margin:0 8px 0 2px;min-height:32px;padding:4px 10px;font-family:inherit;font-size:12px;color:#a3322a;background:#fff;border:1px solid #d9a7a2;border-radius:3px;cursor:pointer;}
+  .op-del:hover{background:#a3322a;color:#fff;}
+  #delBox{z-index:90;}
+  #delBox .del-info{border:1px solid var(--hair);border-radius:3px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.8;color:var(--ink);overflow-wrap:anywhere;}
+  #delBox .btn.del-go{background:#a3322a;border-color:#a3322a;color:#fff;}
   .op-row .op-date{flex:0 0 84px;color:var(--muted);font-variant-numeric:tabular-nums;}
   .op-row .op-id{flex:0 0 130px;font-weight:600;letter-spacing:.02em;}
   .op-row .op-addr{flex:1;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -446,6 +453,18 @@
       <button class="btn primary" onclick="copyLink()">複製</button>
     </div>
     <div class="acts"><button class="btn" onclick="closeLink()">關閉</button></div>
+  </div>
+</div>
+
+<div class="linkbox" id="delBox" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+  <div class="linkcard">
+    <h3 id="delTitle">刪除這張報價單？</h3>
+    <div class="del-info" id="delInfo"></div>
+    <p>刪除後，已傳給客戶的簽署連結也會失效。檔案會移到 Google Drive 垃圾桶，30 天內可以還原。</p>
+    <div class="acts">
+      <button class="btn" id="delCancel" onclick="closeDel()">取消</button>
+      <button class="btn del-go" id="delGo" onclick="deleteQuoteGo()">確定刪除</button>
+    </div>
   </div>
 </div>
 
@@ -995,7 +1014,7 @@
   const CONFIG={
     GAS_URL:'https://script.google.com/macros/s/AKfycbxEpSnSjisZhC9_DnRCjzBkbl0ysSXTgJtbvWIinxdUpTfdSGQ09Cnjnyc9ZNOX10momQ/exec',      // ① Apps Script 部署網址，以 /exec 結尾
     CLIENT_ID:'997649882653-5v29pd08p0u8gt4uldrp7nkqt6n5479a.apps.googleusercontent.com',    // ② Google OAuth 用戶端 ID，結尾為 .apps.googleusercontent.com
-    ALLOWED:['s986013@gmail.com','e0938910726@gmail.com','elva0321@gmail.com','yuengshih@gmail.com','daifar168@gmail.com']       // ③ 可登入編輯的 Gmail（請用小寫）；留空＝交由後端把關
+    ALLOWED:['e0938910726@gmail.com','elva0321@gmail.com','yuengshih@gmail.com','daifar168@gmail.com']       // ③ 可登入編輯的 Gmail（請用小寫）；留空＝交由後端把關
   };
   let AUTH={token:'',email:''};
   let STATE_CLIENT=null;        // 客戶簽署資料 {selectedPlan,signatureImg,signedAt}
@@ -1255,7 +1274,7 @@
     if(!id)return toast('請先填寫報價單編號',false);
     if(await remoteSignedConflict(id))return toast('客戶已在雲端完成簽署，此頁是舊版本，為避免蓋掉簽名已停止儲存。請用「開啟雲端」重新載入。',false);
     if(quoteIsSigned()&&!confirm('這張報價單已完成客戶簽署。\n覆蓋儲存會更新雲端內容（含你剛切換的方案）。\n\n確定要覆蓋嗎？'))return;
-    try{await cloudPost({action:'save',token:AUTH.token,id,state:collectState()});markSaved();toast('已儲存至雲端：'+id);}
+    try{await cloudPost({action:'save',token:AUTH.token,id,state:collectState()});markSaved();if(DELETED_OPEN_ID===id)DELETED_OPEN_ID='';toast('已儲存至雲端：'+id);}
     catch(e){toast('儲存失敗：'+e.message,false);}
     return id;
   }
@@ -1282,9 +1301,10 @@
       const r=await cloudList();
       if(!r||!r.ok){toast(r&&r.error==='unauthorized'?'此帳號未授權，無法瀏覽雲端報價單':'讀取清單失敗',false);return;}
       OP_ITEMS=(r.items||[]).filter(i=>String((i&&i.id)||'').indexOf('PA-')===0);
+      noteDeleted(r);
       buildDateOptions();renderOpenList();
       const lst=document.getElementById('opList');
-      lst.onclick=ev=>{const pf=ev.target.closest('.op-pdf');if(pf){ev.stopPropagation();window.open(pf.dataset.url,'_blank');return;}const b=ev.target.closest('.op-row');if(b&&b.dataset.id)openById(b.dataset.id);};
+      lst.onclick=ev=>{const dl=ev.target.closest('.op-del');if(dl){askDelete(dl.dataset.del);return;}const pf=ev.target.closest('.op-pdf');if(pf){ev.stopPropagation();window.open(pf.dataset.url,'_blank');return;}const b=ev.target.closest('.op-row');if(b&&b.dataset.id)openById(b.dataset.id);};
       document.getElementById('opSearch').value='';
       document.getElementById('openBox').classList.add('open');
     }catch(e){toast('讀取失敗：'+e.message,false);}
@@ -1308,20 +1328,66 @@
     });
     if(!items.length){list.innerHTML='<div class="op-empty">沒有符合的報價單</div>';return;}
     list.innerHTML=items.map(i=>
-      '<button type="button" class="op-row" data-id="'+esc(i.id)+'">'+
+      '<div class="op-line"><button type="button" class="op-row" data-id="'+esc(i.id)+'">'+
         '<span class="op-date">'+esc(i.qDate||'—')+'</span>'+
         '<span class="op-id">'+esc(i.id)+'</span>'+
         '<span class="op-addr">'+esc(i.cAddr||i.cName||'')+'</span>'+
         (i.status==='signed'?'<span class="op-badge">已簽署</span>':'')+
         (i.snapUrl&&i.snapUrl!=='(pending)'?'<span class="op-pdf" data-url="'+esc(i.snapUrl)+'" title="開啟簽署快照 PDF">PDF</span>':'')+
-      '</button>').join('');
+      '</button>'+
+        (i.status==='signed'?'':'<button type="button" class="op-del" data-del="'+esc(i.id)+'" aria-label="刪除 '+esc(i.id)+'">刪除</button>')+
+      '</div>').join('');
+  }
+  /* ---- 刪除報價單：僅未簽署；後端也會再擋一次已簽署單 ---- */
+  let DELETED_IDS=[],DELETE_READY=false,DEL_ID='',DEL_BUSY=false;
+  let DELETED_OPEN_ID='';   // 目前畫面上這張已被刪除 → 自動存檔不可把它存回去
+  function noteDeleted(r){DELETE_READY=Array.isArray(r&&r.deleted);DELETED_IDS=DELETE_READY?r.deleted:[];}
+  function askDelete(id){
+    const it=OP_ITEMS.find(i=>i.id===id);if(!it)return;
+    if(it.status==='signed')return toast('客戶已簽署，不能刪除',false);
+    if(!DELETE_READY)return toast('刪除功能尚未啟用：請先在 Apps Script 部署新版後端',false);
+    DEL_ID=id;
+    document.getElementById('delInfo').innerHTML='單號：<b>'+esc(id)+'</b><br>日期：'+esc(it.qDate||'—')+'<br>客戶：'+esc(it.cName||'—')+'<br>地址：'+esc(it.cAddr||'—');
+    document.getElementById('delBox').classList.add('open');
+    document.getElementById('delCancel').focus();
+  }
+  function closeDel(){if(DEL_BUSY)return;DEL_ID='';document.getElementById('delBox').classList.remove('open');}
+  async function deleteQuoteGo(){
+    const id=DEL_ID;if(!id||DEL_BUSY)return;
+    if(!requireLogin()){closeDel();return;}
+    const go=document.getElementById('delGo');
+    DEL_BUSY=true;go.disabled=true;go.textContent='刪除中…';
+    const isOpen=(document.getElementById('qNo').value||'').trim()===id;
+    const prevOpen=DELETED_OPEN_ID;if(isOpen)DELETED_OPEN_ID=id;
+    let done=false,msg='';
+    try{
+      await cloudPost({action:'delete',token:AUTH.token,id});
+      // 寫入無法直接讀回應，重新讀清單確認真的刪掉了
+      for(let k=0;k<3&&!done;k++){
+        if(k)await new Promise(r=>setTimeout(r,1500));
+        const r=await cloudList();
+        if(!r||!r.ok){msg='無法確認是否刪除成功，請重新開啟雲端清單查看';continue;}
+        OP_ITEMS=(r.items||[]).filter(i=>String((i&&i.id)||'').indexOf('PA-')===0);noteDeleted(r);
+        const it=OP_ITEMS.find(i=>i.id===id);
+        if(!it)done=true;
+        else if(it.status==='signed'){msg='客戶剛完成簽署，這張不能刪除';break;}
+        else msg='刪除沒有成功，請再試一次';
+      }
+    }catch(e){msg='刪除失敗：'+e.message;}
+    DEL_BUSY=false;go.disabled=false;go.textContent='確定刪除';closeDel();
+    if(!done&&isOpen)DELETED_OPEN_ID=prevOpen;
+    const d=document.getElementById('opDate').value;buildDateOptions();
+    const sel=document.getElementById('opDate');sel.value=d;if(sel.selectedIndex<0)sel.value='';
+    renderOpenList();
+    if(done&&isOpen&&typeof autoChip==='function')autoChip('此單已刪除，自動存檔停止',true);
+    toast(done?'已刪除：'+id:msg,done);
   }
   async function openById(id){closeOpen();await loadQuote(id);}
   async function openByDirect(){const id=(document.getElementById('opDirect').value||'').trim();if(!id)return toast('請輸入單號',false);closeOpen();await loadQuote(id);}
   async function loadQuote(id){
     document.body.classList.add('loading');
     try{const r=await cloudGet(id);
-      if(r&&r.ok&&r.state){applyState(r.state);CURRENT_LOADED_ID=id;CURRENT_SNAP_URL=r.snapUrl||'';refreshSnapBtn();toast('已載入：'+id+(r.status==='signed'?'（已簽署）':''));}
+      if(r&&r.ok&&r.state){applyState(r.state);if(DELETED_OPEN_ID===id)DELETED_OPEN_ID='';CURRENT_LOADED_ID=id;CURRENT_SNAP_URL=r.snapUrl||'';refreshSnapBtn();toast('已載入：'+id+(r.status==='signed'?'（已簽署）':''));}
       else toast('找不到此報價單',false);
     }catch(e){toast('讀取失敗：'+e.message,false);}
     finally{document.body.classList.remove('loading');}
@@ -1338,6 +1404,7 @@
       if(!isNaN(n)&&n>max)max=n;
     };
     (OP_ITEMS||[]).forEach(i=>consider(i&&i.id));
+    DELETED_IDS.forEach(consider);   // 刪過的單號不重複使用，避免舊連結打開別人的報價單
     consider((document.getElementById('qNo')||{}).value);   // 連目前單號一起比，避免直接撞號
     return base+String(max+1).padStart(3,'0');
   }
@@ -1356,7 +1423,7 @@
     document.body.classList.add('loading');
     try{
       if(CONFIG.GAS_URL&&AUTH.token){
-        try{const r=await cloudList();if(r&&r.ok&&r.items)OP_ITEMS=r.items.filter(i=>String((i&&i.id)||'').indexOf('PA-')===0);}catch(e){}
+        try{const r=await cloudList();if(r&&r.ok&&r.items){OP_ITEMS=r.items.filter(i=>String((i&&i.id)||'').indexOf('PA-')===0);noteDeleted(r);}}catch(e){}
       }
       const st=collectState();
       st.client=null;
@@ -1797,6 +1864,7 @@
     if(!AUTH.token){autoChip('自動存檔待命：請先登入',true);return;}
     const id=(document.getElementById('qNo').value||'').trim();
     if(!id){autoChip('自動存檔待命：請先填單號',true);return;}
+    if(id===DELETED_OPEN_ID){autoChip('此單已刪除，自動存檔停止',true);return;}
     const _signed=(typeof quoteIsSigned==='function')?quoteIsSigned():!!(STATE_CLIENT&&(STATE_CLIENT.signedAt||STATE_CLIENT.signatureImg));
     if(_signed){autoChip('已簽署，自動存檔暫停',true);return;}
     const nameV=(document.getElementById('cName')||{}).value||'';

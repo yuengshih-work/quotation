@@ -106,6 +106,16 @@
 
   .agree{margin-top:22px;padding:12px 14px;border:1px dashed var(--brass);background:#fffaf0;font-size:13.5px;display:none;}
   body.client .agree{display:block;}
+  .sig-lab{display:none;font-size:13px;margin-bottom:6px;}
+  .sig-wide{margin:14px 0;}.sig-wide .sig-lab{display:block;}
+  .sig-wide .sig-pad{width:100%;height:auto;aspect-ratio:320/110;}
+  .permit-pick{margin:10px 0 4px;padding:12px 14px;border:1px dashed var(--brass);background:#fffaf0;font-size:13.5px;}
+  .permit-pick .pp-t{font-weight:500;margin-bottom:4px;}
+  .permit-pick .pp-t em{font-style:normal;color:#b3261e;}
+  .permit-pick label.pp-o{display:flex;gap:8px;align-items:flex-start;padding:7px 0;line-height:1.7;cursor:pointer;}
+  .permit-pick .pp-o input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--brass);}
+  .permit-pick .pp-d{padding:0 0 4px 28px;}
+  .permit-pick .pp-d input{width:52px;font-size:16px;text-align:center;border:none;border-bottom:1px solid var(--brass);background:#fff;}
   .agree input{width:18px;height:18px;accent-color:var(--brass);vertical-align:-3px;margin-right:6px;}
 
   .sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;break-inside:avoid;page-break-inside:avoid;font-size:13px;}
@@ -161,7 +171,7 @@
     @page{size:A4;margin:14mm 12mm;
       @bottom-center{content:counter(page) " / " counter(pages);font-family:"Noto Serif TC",serif;font-size:9pt;letter-spacing:.18em;color:#76756e;}}
     body{background:#fff;font-size:11.5px;}
-    .toolbar,.signbar,.no-print,.notice,.toast,.linkbox,.client-submit,.agree,.art-tools,.ed-only{display:none!important;}
+    .toolbar,.signbar,.no-print,.notice,.toast,.linkbox,.client-submit,.agree,.permit-pick,.art-tools,.ed-only{display:none!important;}
     .sheet{box-shadow:none;margin:0;max-width:none;padding:0;}
     .sheet.attach{break-before:page;page-break-before:always;}
     .head{flex-direction:row!important;align-items:flex-end!important;}
@@ -2881,10 +2891,15 @@ function render(){
   h+=`</div>`;
   $('main').innerHTML=h;
   renderArts();
+  mountPermit();
   // 甲方簽名
   const cs=$('custSeals');
   if(signed&&s.client.signatureImg)cs.innerHTML=`<img class="sig-img" src="${s.client.signatureImg}" alt="甲方簽名">`;
-  else if(PAGE_MODE==='sign'){cs.innerHTML='<canvas class="sig-pad" width="320" height="110"></canvas><button type="button" class="mini no-print" style="margin-top:6px" onclick="clearSig()">清除</button>';SIG_PAD=makePad(cs.querySelector('canvas'));}
+  else if(PAGE_MODE==='sign'){
+    // 手機表格欄位太窄，簽名板改放在表格下方、整個寬度
+    let box=cs;
+    if(window.innerWidth<=720){cs.textContent='請於下方簽名';box=document.createElement('div');box.className='sig-wide no-print';cs.closest('table').after(box);}
+    box.innerHTML='<div class="sig-lab">甲方簽名</div><canvas class="sig-pad" width="320" height="110"></canvas><button type="button" class="mini no-print" style="margin-top:6px" onclick="clearSig()">清除</button>';SIG_PAD=makePad(box.querySelector('canvas'));}
   // 唯讀規則
   const lockAll=signed||PAGE_MODE==='view';
   document.querySelectorAll('.sheet input:not([type=radio]):not([type=checkbox]),.sheet textarea').forEach(el=>{
@@ -2904,6 +2919,27 @@ function renderArts(){
   }).join('');
   document.querySelectorAll('#arts [contenteditable="true"],#ctTitle').forEach(el=>el.addEventListener('paste',e=>{e.preventDefault();const t=(e.clipboardData||window.clipboardData).getData('text');document.execCommand('insertText',false,t);}));
   refreshBlocks();
+}
+/* ---------- 室內裝修許可：客戶簽約時必選一項 ---------- */
+const PERMIT_RE=/[□☑] 自行申請室內裝修許可([^□☑]*)[□☑] 確定不辦理室內裝修許可，同意於[^年□☑]*年[^月□☑]*月[^日□☑]*日開工/;
+let PERMIT_V='';
+function permitPart(){return [...document.querySelectorAll('#arts .art-p')].find(e=>PERMIT_RE.test(e.textContent))||null;}
+function mountPermit(){
+  if(PAGE_MODE!=='sign'||isSigned())return;
+  const el=permitPart();if(!el)return;
+  const d=document.createElement('div');d.className='permit-pick no-print';d.id='permitPick';
+  d.innerHTML=`<div class="pp-t">室內裝修許可，請甲方擇一勾選 <em>（必選）</em></div>
+    <label class="pp-o"><input type="radio" name="ctPermit" value="自行申請" onchange="onPermit()"><span>自行申請室內裝修許可，取得許可後通知乙方開工。</span></label>
+    <label class="pp-o"><input type="radio" name="ctPermit" value="不辦理" onchange="onPermit()"><span>確定不辦理室內裝修許可；如遇稽查、制止而停工或裁罰，依本條辦理，相關費用由甲方自行負擔。</span></label>
+    <div class="pp-d" id="ppDate" style="display:none">同意於 民國 <input id="ppY" class="cl-edit" inputmode="numeric" maxlength="3" aria-label="年" oninput="onPermit()"> 年 <input id="ppM" class="cl-edit" inputmode="numeric" maxlength="2" aria-label="月" oninput="onPermit()"> 月 <input id="ppD" class="cl-edit" inputmode="numeric" maxlength="2" aria-label="日" oninput="onPermit()"> 日開工（日期未定可先留白）</div>`;
+  el.after(d);
+}
+function onPermit(){
+  const r=document.querySelector('input[name=ctPermit]:checked'),el=permitPart();if(!r||!el)return;
+  PERMIT_V=r.value;const no=PERMIT_V==='不辦理';
+  $('ppDate').style.display=no?'':'none';$('permitPick').classList.remove('need-pick');
+  const f=(id,b)=>{const v=$(id).value.replace(/\D/g,'');return no&&v?' '+v+' ':b;};
+  el.textContent=el.textContent.replace(PERMIT_RE,(m,mid)=>(no?'□':'☑')+' 自行申請室內裝修許可'+mid+(no?'☑':'□')+' 確定不辦理室內裝修許可，同意於'+f('ppY','＿＿＿')+'年'+f('ppM','＿＿')+'月'+f('ppD','＿＿')+'日開工');
 }
 function moveArt(i,d){readDom();const a=ST.clauses,j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];renderArts();}
 function delArt(i){readDom();if(!confirm('刪除「第'+cnNum(i+1)+'條 '+ST.clauses[i].t+'」？'))return;ST.clauses.splice(i,1);renderArts();}
@@ -2975,8 +3011,10 @@ async function submitClientSign(){
   if(!ST)return;
   readDom();
   if(visiblePlans().length>1&&!curPlanKey()){const t=$('planRows').closest('table');t.classList.add('need-pick');t.scrollIntoView({behavior:'smooth',block:'center'});return toast('請先勾選您選擇的方案',false);}
+  const pp=$('permitPick');
+  if(pp&&!document.querySelector('input[name=ctPermit]:checked')){pp.classList.add('need-pick');pp.scrollIntoView({behavior:'smooth',block:'center'});return toast('請勾選室內裝修許可的辦理方式',false);}
   if(!$('agreeChk').checked){$('agreeBox').scrollIntoView({behavior:'smooth',block:'center'});return toast('請勾選「已詳細審閱本合約」',false);}
-  if(!SIG_PAD||!SIG_PAD.drawn){$('custSeals').scrollIntoView({behavior:'smooth',block:'center'});return toast('請於甲方簽章欄簽名',false);}
+  if(!SIG_PAD||!SIG_PAD.drawn){SIG_PAD.canvas.scrollIntoView({behavior:'smooth',block:'center'});return toast('請於甲方簽章欄簽名',false);}
   if(!(ST.partyA.name||'').trim())return toast('請填寫甲方名稱',false);
   const cp=curPlan(),c=comboFor(cp);
   const addTxt=addonSel().map(a=>a.name).join('、');
@@ -2984,6 +3022,7 @@ async function submitClientSign(){
   const img=SIG_PAD.canvas.toDataURL('image/png');
   const state=JSON.parse(JSON.stringify(ST));
   state.client={plan:cp.key,addons:addonSel().map(a=>a.name),grand:c.grand,signatureImg:img,signs:{cust:img},signedAt:new Date().toISOString(),agreed:true};
+  if(pp)state.client.permit=PERMIT_V;
   try{
     await cloudPost({action:'sign',id:PAGE_ID,state});
     let ok=false;

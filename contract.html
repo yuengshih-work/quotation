@@ -182,6 +182,15 @@
   .ptab td,.ptab th{font-size:13px;}
   .ptab input.cell{border:none;background:transparent;outline:none;width:100%;font-size:13px;}
   body.editing .ptab input.cell{background:var(--field);}
+  /* 長文字欄位：自動換行、隨內容長高（::after 撐高度，螢幕與列印都適用） */
+  .grow{display:grid;width:100%;}
+  .grow::after{content:attr(data-v) " ";visibility:hidden;}
+  .grow::after,.grow textarea{grid-area:1/1;min-width:0;margin:0;padding:1px 2px;border:none;font:inherit;font-size:13px;line-height:1.6;letter-spacing:inherit;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;}
+  .grow textarea{display:block;width:100%;height:100%;background:transparent;color:inherit;outline:none;resize:none;overflow:hidden;border-radius:0;}
+  .ptab .content .grow::after,.ptab .content .grow textarea{font-size:12.5px;}
+  body.editing .ptab .grow textarea{background:var(--field);}
+  body.client .stab .grow textarea.cl-edit{background:#fff8e8;box-shadow:inset 0 -1px 0 var(--brass);}
+  @media print{.grow textarea{background:transparent!important;}}
   .ptab .content{font-size:12.5px;color:#444;}
   .ptab tr.chosen td{background:var(--brass-soft);}
   .ptab tr.dim td{color:#aaa;}
@@ -2583,6 +2592,13 @@ const D=n=>'$ '+M(n);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 function rocDate(iso){if(!iso)return '中華民國　　　　年　　　　月　　　　日';const d=new Date(iso);if(isNaN(d))return iso;return '中華民國 '+(d.getFullYear()-1911)+' 年 '+(d.getMonth()+1)+' 月 '+d.getDate()+' 日';}
 function cnNum(n){const c='零一二三四五六七八九';if(n<=10)return n===10?'十':c[n];if(n<20)return '十'+c[n-10];const t=Math.floor(n/10),u=n%10;return c[t]+'十'+(u?c[u]:'');}
+/* 會自動換行的文字欄位（取代單行 input；不接受換行字元，只依寬度折行） */
+function growTa(val,cls,attrs){return `<span class="grow" data-v="${esc(val)}"><textarea rows="1" class="${cls||''}" ${attrs||''}>${esc(val)}</textarea></span>`;}
+document.addEventListener('input',e=>{
+  const t=e.target;if(!t.matches||!t.matches('.grow textarea'))return;
+  if(!e.isComposing&&/[\r\n]/.test(t.value)){const at=t.selectionStart,before=t.value.slice(0,at).replace(/[\r\n]+/g,'');t.value=t.value.replace(/[\r\n]+/g,'');t.setSelectionRange(before.length,before.length);}
+  t.parentNode.dataset.v=t.value||t.placeholder;
+});
 function toast(msg,ok){let t=$('_toast');if(!t){t=document.createElement('div');t.id='_toast';t.className='toast';document.body.appendChild(t);}
   t.textContent=msg;t.classList.toggle('err',ok===false);t.classList.add('show');clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove('show'),3600);}
 function notice(html){const n=$('notice');if(!html){n.classList.remove('show');return;}n.innerHTML=html;n.classList.add('show');}
@@ -2731,7 +2747,7 @@ function blockPlans(){
   plans.forEach(p=>{
     const net=(+p.work||0)-(+p.discount||0),tax=Math.round(net*TAX());
     const pc=multi?(pick?`<td class="ctr"><input type="radio" name="ctPlan" class="plan-radio" value="${p.key}" ${k===p.key?'checked':''} onchange="onPick()"></td>`:`<td class="ctr"><span class="pick-box ${k===p.key?'on':''}"></span></td>`):'';
-    const content=ed?`<input class="cell c-in" data-key="${p.key}" value="${esc(p.content)}">`:esc(p.content);
+    const content=ed?growTa(p.content,'cell c-in',`data-key="${p.key}"`):esc(p.content);
     const war=ST.warrantyText?'依保固條款':ed?`<input class="cell w-in" data-key="${p.key}" value="${esc(p.warranty)}" style="width:36px;text-align:right" oninput="syncWarranty()"> 年`:esc(p.warranty||'＿')+' 年';
     h+=`<tr class="plan-row" data-key="${p.key}">${pc}<td><b>${multi?'PLAN '+p.key+'　':''}</b>${esc(p.name)}</td><td class="content">${content}</td><td class="ctr" style="white-space:nowrap">${war}</td><td class="num">${M(net)}</td>${ST.taxOn?`<td class="num">${M(tax)}</td><td class="num bold">${M(net+tax)}</td>`:''}</tr>`;
   });
@@ -2763,7 +2779,7 @@ function blockPay(){
   const ed=canEditTerms(),cp=curPlan(),am=cp?payAmounts(comboFor(cp).grand):[];
   let h=`<table class="ptab pay"><thead><tr><th style="width:58%">付款階段</th><th class="num">比例</th><th class="num">金額</th>${ed?'<th class="no-print"></th>':''}</tr></thead><tbody id="payRows">`;
   (ST.pays||[]).forEach((p,i)=>{
-    h+=`<tr><td>${ed?`<input class="cell stage" value="${esc(p.stage)}">`:`<input class="cell stage" value="${esc(p.stage)}" readonly>`}</td>
+    h+=`<tr><td>${growTa(p.stage,'cell stage',ed?'':'readonly')}</td>
       <td class="num">${ed?`<input class="cell pct" type="number" min="0" max="100" value="${p.pct??''}" style="width:48px;text-align:right" oninput="onPayEdit()">`:`<input class="cell pct" value="${p.pct??''}" readonly style="width:40px;text-align:right">`} %</td>
       <td class="num">${cp?M(am[i]):'依所選方案'}</td>${ed?`<td class="no-print"><button class="mini del" onclick="this.closest('tr').remove();onPayEdit()">×</button></td>`:''}</tr>`;
   });
@@ -2803,6 +2819,7 @@ function render(){
   const s=ST;s.clauses=normClauses(s.clauses);
   const A=s.partyA||{},B=s.partyB||{},ed=canEditTerms(),signed=isSigned();
   const inp=(id,val,cls,ph)=>`<input id="${id}" class="${cls||''}" value="${esc(val)}" placeholder="${esc(ph||'')}">`;
+  const ta=(id,val,cls,ph)=>growTa(val,cls,`id="${id}" placeholder="${esc(ph||'')}"`);
   let h=`<div class="sheet">
   <div class="head">
     <div class="brandblock"><img class="logo" src="${ASSETS.logo}" alt="平安住">
@@ -2816,9 +2833,9 @@ function render(){
 
   <div class="h2">立合約書人</div>
   <table class="stab"><thead><tr><th>身分</th><th>名稱</th><th>統一編號／身分證</th><th>地址／電話</th></tr></thead><tbody>
-    <tr><td>定作人（甲方）</td><td>${inp('aName',A.name,'cl-edit')}</td><td>${inp('aId',A.idNo,'cl-edit','客戶填寫')}</td>
-      <td>${inp('aAddr',A.addr,'cl-edit','工程地址')}${inp('aPhone',A.phone,'cl-edit','電話')}</td></tr>
-    <tr><td>承攬人（乙方）</td><td>${inp('bName',B.name)}</td><td>${inp('bTax',B.taxId)}</td><td>${inp('bAddr',B.addr)}${inp('bPhone',B.phone)}</td></tr>
+    <tr><td>定作人（甲方）</td><td>${ta('aName',A.name,'cl-edit')}</td><td>${inp('aId',A.idNo,'cl-edit','客戶填寫')}</td>
+      <td>${ta('aAddr',A.addr,'cl-edit','工程地址')}${ta('aPhone',A.phone,'cl-edit','電話')}</td></tr>
+    <tr><td>承攬人（乙方）</td><td>${ta('bName',B.name)}</td><td>${inp('bTax',B.taxId)}</td><td>${ta('bAddr',B.addr)}${ta('bPhone',B.phone)}</td></tr>
   </tbody></table>
   <div class="intro-line">甲乙雙方就「${inp('ctProj',s.projName)}」（以下稱本工程）訂立本合約，條款如下：</div>
 
@@ -2870,7 +2887,7 @@ function render(){
   else if(PAGE_MODE==='sign'){cs.innerHTML='<canvas class="sig-pad" width="320" height="110"></canvas><button type="button" class="mini no-print" style="margin-top:6px" onclick="clearSig()">清除</button>';SIG_PAD=makePad(cs.querySelector('canvas'));}
   // 唯讀規則
   const lockAll=signed||PAGE_MODE==='view';
-  document.querySelectorAll('.sheet input:not([type=radio]):not([type=checkbox])').forEach(el=>{
+  document.querySelectorAll('.sheet input:not([type=radio]):not([type=checkbox]),.sheet textarea').forEach(el=>{
     if(lockAll)el.readOnly=true;
     else if(PAGE_MODE==='sign')el.readOnly=!el.classList.contains('cl-edit');
   });
